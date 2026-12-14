@@ -76,8 +76,11 @@ class CalibrationNode(Node):
         now = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
         if self.last is not None and not 0 < now - self.last <= 0.1:
             raise ValueError('Interrupted IMU stream')
-        if not all(map(math.isfinite, row)) or not 9 < math.hypot(*row[:3]) < 10.6:
-            raise ValueError('Invalid acceleration or IMU sample')
+        if not all(map(math.isfinite, row)):
+            raise ValueError('Non-finite IMU sample')
+        magnitude = math.hypot(*row[:3])
+        if not 8.5 < magnitude < 10.6:
+            raise ValueError(f'Acceleration {magnitude:.3f} m/s² outside (8.5, 10.6)')
         if max(map(abs, row[3:])) > math.radians(5):
             raise ValueError('Excessive angular velocity')
         if self.start is None:
@@ -97,6 +100,11 @@ def main(args=None):
             if time.monotonic() >= deadline:
                 raise ValueError('Timed out. Check imu_node and /imu/data_raw')
             rclpy.spin_once(node, timeout_sec=0.2)
+        gravity = mean(math.hypot(*row[:3]) for row in node.samples)
+        if abs(gravity - 9.80665) > 0.5:
+            node.get_logger().warning(
+                f'Mean acceleration {gravity:.3f} m/s² differs from gravity. '
+                'Check accelerometer calibration before motor tests.')
         save_calibration(node.result)
         node.get_logger().info(f'Saved {node.result} to {calibration_path()}')
     except (ValueError, OSError) as exc:

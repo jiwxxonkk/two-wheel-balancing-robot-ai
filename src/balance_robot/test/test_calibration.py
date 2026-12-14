@@ -62,3 +62,24 @@ def test_missing_invalid_and_preserve(path):
     with pytest.raises(ValueError):
         cal.save_calibration(dict(data, gyro_bias_y=math.nan))
     assert cal.load_calibration() == data
+
+
+def test_stationary_low_gravity_readings():
+    rows = [(-0.320823, 0.150835, 8.995016), (-0.474052, 0.004788, 8.968679),
+            (-0.469264, 0.124498, 8.939949), (-0.591368, -0.004788, 8.932766),
+            (-0.548272, 0.016759, 8.932766)]
+    sampler = object.__new__(cal.CalibrationNode)
+    sampler.start = sampler.last = None
+    sampler.samples = []
+    msg = Imu()
+    a = msg.linear_acceleration
+    for i in range(501):
+        msg.header.stamp.sec = i // 100
+        msg.header.stamp.nanosec = i % 100 * 10000000
+        a.x, a.y, a.z = rows[i % len(rows)]
+        sampler.collect(msg)
+    assert sampler.result['angle_offset_deg'] == pytest.approx(3.07, abs=0.02)
+    msg.header.stamp.nanosec += 10000000
+    a.z = 7.0
+    with pytest.raises(ValueError, match='Acceleration'):
+        sampler.collect(msg)
