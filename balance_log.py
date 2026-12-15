@@ -173,6 +173,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--seconds', type=float, default=0, help='0 = Ctrl+C')
     parser.add_argument('--wheel', action='append', default=[], help='joint name in /joint_states')
+    parser.add_argument('--pwm-boost', type=float, default=0.0)
     parser.add_argument('--dry-run', default='unknown')
     parser.add_argument('--output', type=Path, default=Path(__file__).resolve().parent / 'balance_logs_auto')
     args = parser.parse_args()
@@ -180,7 +181,7 @@ def main():
     os.environ.setdefault('ROS_LOCALHOST_ONLY', '1')
     log = Log(args.output /
               datetime.now().strftime('%Y%m%d_%H%M%S_%f'))
-    (log.path / 'run.txt').write_text(f'dry_run={args.dry_run}\nROS_DOMAIN_ID={os.environ["ROS_DOMAIN_ID"]}\n')
+    (log.path / 'run.txt').write_text(f'dry_run={args.dry_run}\npwm_boost={args.pwm_boost}\nROS_DOMAIN_ID={os.environ["ROS_DOMAIN_ID"]}\n')
     log.flush()
     try:
         rclpy.init(args=[])

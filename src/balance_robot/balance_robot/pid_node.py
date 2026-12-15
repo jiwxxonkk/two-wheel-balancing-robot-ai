@@ -1,6 +1,7 @@
 import math
 import time
 
+from balance_robot.stand import rate_gain
 from balance_robot.command_qos import COMMAND_TOPIC, LATEST
 
 import rclpy
@@ -11,7 +12,41 @@ from std_msgs.msg import Float64, Float64MultiArray
 from rclpy.qos import qos_profile_sensor_data
 
 
+class UprightDamping:
+    """Experimental D gain reduction for repeated near-upright rate reversals."""
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self.sign = 0
+        self.last_turn = None
+        self.repeats = 0
+
+    def scale(self, stamp, error, rate):
+        # Ignore small gyro fluctuations. Require three alternating excursions.
+        if abs(error) >= 5 or (self.last_turn is not None and
+                               stamp - self.last_turn > 120_000_000):
+            self.reset()
+        if abs(error) >= 5:
+            return 1.0
+        if abs(rate) >= 12:
+            sign = 1 if rate > 0 else -1
+            if sign != self.sign:
+                self.repeats = min(2, self.repeats + int(self.sign != 0))
+                self.sign = sign
+                self.last_turn = stamp
+        if self.repeats < 2:
+            return 1.0
+        # Taper back to baseline between 2 and 5 degrees and after 70 ms.
+        proximity = min(1.0, (5 - abs(error)) / 3)
+        recent = min(1.0, (120_000_000 - (stamp - self.last_turn)) / 50_000_000)
+        return 1.0 - 0.25 * proximity * recent
+
+
 class PIDNode(Node):
+    upright = None
+    stand = False
 
     def __init__(self):
         super().__init__('pid_node')
@@ -20,9 +55,16 @@ class PIDNode(Node):
         # PID parameters
         # =========================
 
-        self.kp = 5.15
+        self.kp = 5
         self.ki = 0.0
-        self.kd = 1.0
+        self.kd = 1.1
+        self.stand = self.declare_parameter('stand', False).value
+        quiet = self.declare_parameter('quiet_stand', False).value
+        if self.stand:
+            self.get_logger().info('stand enabled: soft D near upright')
+        elif quiet:
+            self.upright = UprightDamping()
+            self.get_logger().info('quiet_stand enabled: adaptive D near upright')
 
         # 목표 각도 [deg]
         self.target_angle = 0.0
@@ -151,6 +193,8 @@ class PIDNode(Node):
             # 시작 또는 수신 중단 후 첫 샘플로 필터만 초기화
             self.filtered_pwm = 0.0
             self.filtered_rate = rate
+            if self.upright is not None:
+                self.upright.reset()
             self.integral = 0.0
             self.publish_motor_command(0.0)
             return
@@ -163,7 +207,12 @@ class PIDNode(Node):
         # 목표각 변경에 따른 미분 킥을 피하도록 측정 각속도만 사용
         beta = dt / (self.derivative_tau + dt)
         self.filtered_rate += beta * (rate - self.filtered_rate)
-        d_term = -self.kd * self.filtered_rate
+        effective_kd = self.kd
+        if self.stand:
+            effective_kd *= rate_gain(error, self.filtered_rate)
+        if self.upright is not None:
+            effective_kd *= self.upright.scale(stamp, error, self.filtered_rate)
+        d_term = -effective_kd * self.filtered_rate
 
         output = p_term + i_term + d_term
         if not math.isfinite(output):
@@ -174,7 +223,7 @@ class PIDNode(Node):
         # Publish after the motor command. Keep timestamp parts exact in float64.
         self.debug_publisher.publish(Float64MultiArray(data=[
             angle, rate, self.filtered_rate, dt, error, p_term, i_term, d_term,
-            output, command, float(self.kp), float(self.ki), float(self.kd),
+            output, command, float(self.kp), float(self.ki), float(effective_kd),
             float(reference), float(self.derivative_tau),
             float(msg.header.stamp.sec), float(msg.header.stamp.nanosec), age / 1e6]))
 

@@ -3,6 +3,7 @@
 The software watchdog cannot disable PWM if the process hangs or is killed.
 Driver polarity, reversal timing and independent cutoff need hardware validation.
 """
+from balance_robot.stand import stand_duty
 import math
 import time
 from pathlib import Path
@@ -18,8 +19,8 @@ PWM_PERIOD = 5_000_000  # 200 Hz
 PWM_ADDRESS = 'fe20c000.pwm'
 PWM1_CHANNEL = 0  # physical pin 32
 PWM2_CHANNEL = 1  # physical pin 33
-OUTPUT_LIMIT = 100.0
-DEADBAND = 3.0
+OUTPUT_LIMIT = 65.0
+DEADBAND = 4.0  # 감소 시 작은 출력도 통과, 증가 시 작은 출력 무시
 WATCHDOG_TIMEOUT = 0.2
 COMMAND_TIMEOUT_NS = 50_000_000  # discard delayed commands and expire held duty
 CONTROL_PERIOD = 0.005
@@ -130,10 +131,18 @@ class DirectionPolicy:
 
 
 class MotorNode(Node):
+    stand = False
+
     def __init__(self):
         super().__init__('motor_node')
         self.declare_parameter('dry_run', True)
         self.dry_run = self.get_parameter('dry_run').value
+        self.stand = self.declare_parameter('stand', False).value
+        self.pwm_boost = self.declare_parameter('pwm_boost', 0.0).value
+        if not 0.0 <= self.pwm_boost <= 3.0:
+            raise ValueError('pwm_boost must be between 0.0 and 3.0 percentage points')
+        if self.stand and self.pwm_boost:
+            raise ValueError('stand requires pwm_boost:=0.0')
         self.pwm1 = self.pwm2 = None
         self.policy = DirectionPolicy(time.monotonic())
         self.last_cmd_time = None
@@ -162,8 +171,10 @@ class MotorNode(Node):
             self.close()
             raise
         self.get_logger().info(f'Dry run: {self.dry_run}')
+        deadband = '6% start / 4% hold' if self.stand else f'{DEADBAND}%'
         self.get_logger().info(
-            f'Limit: {OUTPUT_LIMIT}% | Deadband: {DEADBAND}% | '
+            f'Limit: {OUTPUT_LIMIT}% | Deadband: {deadband} | '
+            f'PWM boost: {self.pwm_boost} pp | '
             f'Reversal delay: {REVERSAL_DEAD_TIME*1000:.0f} ms')
         if not self.dry_run:
             self.get_logger().warn(
@@ -174,11 +185,21 @@ class MotorNode(Node):
         self.pwm2 = SysfsPWM(PWM_ADDRESS, PWM2_CHANNEL)
 
     @staticmethod
-    def limit_command(cmd):
+    def limit_command(cmd, boost=0.0):
         if not math.isfinite(cmd):
             raise ValueError('Invalid motor command')
         cmd = max(-OUTPUT_LIMIT, min(OUTPUT_LIMIT, cmd))
-        return 0.0 if abs(cmd) < DEADBAND else cmd
+        magnitude = abs(cmd)
+        if magnitude < DEADBAND:
+            return 0.0
+        if boost == 0.0 or magnitude >= 30.0:
+            return cmd
+        # Peak compensation at 8% duty, taper to zero by 30%.
+        if magnitude < 8.0:
+            weight = (magnitude - DEADBAND) / (8.0 - DEADBAND)
+        else:
+            weight = (30.0 - magnitude) / (30.0 - 8.0)
+        return math.copysign(magnitude + boost * weight, cmd)
 
     def apply_output(self, output, *, stopped=False):
         duty1, duty2, cmd, state = output
@@ -215,7 +236,7 @@ class MotorNode(Node):
         self.debug_publisher.publish(Float64MultiArray(data=[
             self.raw_command, self.requested, cmd, duty1, duty2,
             float(state_code), float(abs(self.raw_command)>OUTPUT_LIMIT),
-            float(0<abs(self.raw_command)<DEADBAND)]))
+            float(self.raw_command != 0 and self.requested == 0)]))
         now = time.monotonic()
         key = state
         if self.last_log is None or (now - self.last_log_time >= 0.5
@@ -250,7 +271,10 @@ class MotorNode(Node):
                     math.nan, math.nan, float(self.rejected), 0.0, 0.0]))
                 return
             self.raw_command = -msg.vector.x
-            self.requested = self.limit_command(self.raw_command)
+            if self.stand:
+                self.requested = stand_duty(self.raw_command, self.policy.applied, OUTPUT_LIMIT)
+            else:
+                self.requested = self.limit_command(self.raw_command, self.pwm_boost)
             self.last_seen_ns = self.sent_ns = sent
             self.received_ns = received
             self.last_cmd_time = received / 1e9
