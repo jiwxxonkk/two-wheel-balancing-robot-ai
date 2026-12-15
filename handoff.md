@@ -1,27 +1,27 @@
-# Handoff: 착수 — 규칙 파일 채우기와 첫 센서 로그
+# 인수인계 | 두 바퀴 밸런싱 로봇
 
-**Last session close**: <YYYY-MM-DD HH:MM> (commit <sha>)   ← `date` 와 `git log -1` 로 실측해 적음
-**상태**: ready
+2026-12-15 KST 소급 정리함. 코드 기준은 cac3658이며 지속 자립 검증과 학생의 문서 검토가 남아 있음.
 
-## 세션 시작의 순서
-1. `git pull` → `git log --oneline <위 sha>..HEAD` 로 지난 세션 이후 커밋을 **전부** 확인 (노트북 · Pi 양쪽 커밋 포함)
-2. 이 파일 정독 → 「다음 작업 시퀀스」 를 계획으로 보고 → 학생 승인 후 착수
+## 진행 이력
 
-## 다음 작업 시퀀스 (단일)
-1. `AGENTS.md` §0 프로젝트 개요를 채우고 §8 에 주제 규칙 (`topics/`) 을 붙여 넣음 → `rules: fill in project overview and topic rules`
-2. 쓰는 에이전트 도구가 `AGENTS.md` 를 읽는지 확인함 (README 의 「규칙 적재 확인」)
-3. Pi: Raspberry Pi OS 64-bit 설치 · SSH · 사용자 그룹 (`gpio` `i2c` `video`) 확인 · 저장소 clone
-4. 센서 1 개를 읽어 `logs/` 에 CSV 로 저장하고 `tools/check_log.py` 를 통과시킴
+| 날짜 | 변경과 근거 |
+|---|---|
+| 12월 14일 | 기존 작업공간에서 D 필터, 출력 제한 및 낙상 방향을 비교함. [실험](logs/experiments/2026-12-14-pd.md) · [논의](docs/meeting-notes/2026-12-14-retro.md) |
+| 12월 15일 새벽 | 5cd1ffe와 2413c84에서 [수동 영점 보정](docs/imu-calibration.md)과 가속도 경고를 적용함. PWM 권한 오류와 이전 작업공간 실행 이력을 확인함 |
+| 12월 15일 오후 | 8dd0247에 기존 경로를 보존하고 3280abf에 [단일 노드](docs/balance-fast.md)를 추가함. [실험](logs/experiments/2026-12-15-control.md) · [논의](docs/meeting-notes/2026-12-15-retro.md) |
+| 12월 15일 저녁 | cac3658에 Kp 4.0, Kd 4.3, D 필터 0.23초, 모터 데드밴드 4.7%를 저장함. 출력 한도는 55%임. 관련 소프트웨어 테스트 33개 통과함 |
 
-## 핵심 진입점
-- `AGENTS.md` — 규칙 원본 · `docs/meeting-notes/TEMPLATE.md` — 회의록 틀 · `logs/experiments/TEMPLATE.md` — 실험 기록 틀
+[AI 사용 기록](docs/ai-usage.md) · [실행 189건](logs/experiments/run-index.csv) · [작업 규칙](AGENTS.md)
 
-## 확정 (재론 불요)
-- (아직 없음. 형식: `<결정> — 결정자 · YYYY-MM-DD HH:MM · 회의록 경로`)
+## 환경과 판단 근거
 
-## 미결 (결정할 사람)
-- 커밋 trailer (`Assisted-by:`) 사용 여부 — 학생
-- 커밋 메시지 언어 (영어 / 한국어) — 학생
+- Raspberry Pi에서 Jetson Orin Nano를 검토하고 GPIO와 PWM을 시도한 뒤 Pi로 복귀함. 전환일은 미확인임. 이전 Notion 배선을 현재 구성으로 간주하지 않음.
+- AI 작업공간 two-wheel-balancing-robot-ai에서 ROS 2 Humble과 balance_robot을 사용함. ROS_DOMAIN_ID=42, ROS_LOCALHOST_ONLY=1임. ros2 pkg prefix balance_robot으로 이전 경로 혼입을 확인함.
+- balance.launch.py는 기존 4노드, balance_fast.launch.py는 단일 제어 노드와 기록 프로세스임. 동시에 실행하지 않음. 초기 비교 문서의 게인과 현재 코드 기본값이 다름.
+- 정지 영점 확인 후에도 가속도 크기가 약 8.99 m/s²임. 엔코더가 없어 명령 로그로 실제 이동량을 판정할 수 없음. 지지 여부가 불명확한 구간은 자립 성과에서 제외함.
 
-## 환경 유의
-- Pi 접속 정보 (IP · 계정) 는 `.env` 에만 둠. 커밋하지 않음
+## 다음 작업
+
+1. git fetch origin 후 git status -sb와 git log --oneline cac3658..HEAD로 변경 이력을 확인함.
+2. 학생이 AI 사용 기록과 실험 조건을 대조함. 가속도계 편차를 점검하고 현재 장치의 보정 파일과 실행 경로를 확인함.
+3. 다음 실험은 실행 전 가설과 판정 기준을 [양식](logs/experiments/TEMPLATE.md)에 기록함. 학생이 실제 실험을 수행하고 영상, 실행 ID, 커밋과 손 지지 구간을 함께 남김.
