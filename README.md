@@ -1,4 +1,30 @@
-# esd2026-starter — 임베디드시스템설계 기말 프로젝트 시작 템플릿
+# 두 바퀴 밸런싱 로봇
+
+Raspberry Pi 4 Model B에서 MPU6050의 기울기와 각속도를 추정하고 두 바퀴를 구동하는 ROS 2 Humble 개인 프로젝트입니다. 목표는 바퀴 이동을 작게 유지하면서 차체를 수직으로 세우는 것입니다. 지속적인 무지지 자립은 아직 검증하지 못했습니다.
+
+## 설계를 변경한 이유
+
+초기 Pi에서 SSH 연결과 SD 카드 발열 문제가 발생했고 Pi 5용 전원도 확보하기 어려워 Jetson Orin Nano로 개발을 이어갔습니다. Jetson에서 두 모터의 양방향 회전과 PWM 출력은 확인했습니다. 다만 당시 MDD3A 배선과 PWM 핀 설정으로는 방향을 반복해서 바꾸며 출력 크기까지 조절하기가 까다로웠습니다. 이후 Pi 4 B에서 구동 환경을 다시 구성했습니다.
+
+초기 사양서의 TT 모터·L298N·2S 구성은 이후 JGB37-520·MDD3A·3S로 변경했습니다. [설계 변경 이력](docs/design-history.md)에 프레임, 부품 선정, 보드 전환과 검증 범위를 정리했습니다.
+
+## 제어와 실험 기록
+
+| 확인할 내용 | 관련 자료 |
+|---|---|
+| 센서 영점 | [MPU6050 수동 보정](docs/imu-calibration.md) |
+| 제어 구조 | [4노드와 단일 노드 비교](docs/balance-fast.md) |
+| 결과 | [12월 14일](logs/experiments/2026-12-14-pd.md) · [12월 15일](logs/experiments/2026-12-15-control.md) · [실행 목록 189건](logs/experiments/run-index.csv) |
+| AI 형상관리 | [보고서 초안](docs/AI_configuration_management_draft.md) · [AI 사용 기록](docs/ai-usage.md) · [초기 논의](docs/meeting-notes/early-design-retro.md) |
+| 개발 재개 | [인수인계](handoff.md) · [작업 규칙](AGENTS.md) |
+
+12월 15일 같은 게인으로 비교한 두 실행에서 상태 주파수는 131.62 Hz와 185.51 Hz였습니다. 이 결과는 제어 경로 변경 후 기록한 주기 차이입니다. 엔코더가 없어 실제 이동량은 측정하지 못했습니다.
+
+---
+
+## 수업용 esd2026-starter 참고 자료
+
+아래는 초기 템플릿의 사용 안내입니다. 현재 프로젝트의 구성과 실행 방법은 위 문서를 따릅니다.
 
 AI 코딩 에이전트와 함께 Raspberry Pi 프로젝트를 진행할 때 쓰는 **규칙 파일 · 인수인계 · 기록 틀**입니다.
 에이전트는 세션이 끝나면 대화를 잊습니다. 그래서 **기억을 파일에 둡니다** — 규칙은 `AGENTS.md`, 다음 할 일은 `handoff.md`,
@@ -27,7 +53,6 @@ AI 코딩 에이전트와 함께 Raspberry Pi 프로젝트를 진행할 때 쓰�
 ```
 AGENTS.md                    규칙 원본 — 모든 에이전트가 읽습니다
 handoff.md                   다음 세션의 단일 진입점 — 세션 끝마다 덮어씁니다
-CLAUDE.md                    Claude Code 용: "@AGENTS.md" 한 줄
 .gemini/settings.json        Gemini CLI (API 키 사용자) 용: AGENTS.md 를 읽게 하는 설정
 .github/copilot-instructions.md   JetBrains 등의 Copilot Chat 용 안내
 .kiro/steering/hw-edit.md    Kiro 용 보조 규칙 (구동 코드를 다룰 때만 적재)
@@ -50,7 +75,7 @@ tools/prompt_stats.py        회의록 「프롬프트 기록」 통계 — 회�
 | 도구 | 읽는 파일 | 이 템플릿에서 할 일 |
 |---|---|---|
 | **Kiro** (IDE · CLI) | `AGENTS.md` 를 기본으로 항상 읽음 + `.kiro/steering/*.md` | 저장소를 처음 열 때 **Trust** 를 누릅니다 (누르지 않으면 steering 이 적재되지 않습니다) |
-| **Claude Code** | `CLAUDE.md` (→ `@AGENTS.md` 로 원본을 불러옴) | 없음 |
+| **Claude Code** | 이 저장소에서는 전용 연결 파일을 삭제함 | 사용하지 않음 |
 | **Codex CLI** | `AGENTS.md` | 없음 |
 | **Gemini CLI** | 기본은 `GEMINI.md` 만 | 이 템플릿의 `.gemini/settings.json` 이 `AGENTS.md` 를 읽게 합니다. 단 2026-06-18 부터 개인 계정은 쓸 수 없고 API 키 인증만 동작합니다 |
 | **GitHub Copilot** (VS Code · CLI) | `AGENTS.md` | VS Code 설정 `chat.useAgentsMdFile` 이 켜져 있는지 확인합니다 |

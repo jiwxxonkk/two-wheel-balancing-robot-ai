@@ -15,7 +15,7 @@
 
 ## 환경과 판단 근거
 
-- Raspberry Pi에서 Jetson Orin Nano를 검토하고 GPIO와 PWM을 시도한 뒤 Pi로 복귀함. 전환일은 미확인임. 이전 Notion 배선을 현재 구성으로 간주하지 않음.
+- 초기 Pi의 SSH 접속 문제와 SD 카드 발열로 Jetson Orin Nano를 사용함. 양방향 회전과 PWM 출력은 확인했으나 기존 배선에서 역방향 출력 조절이 복잡해 Pi 4 B로 복귀함. [설계 변경 이력](docs/design-history.md)과 [초기 논의](docs/meeting-notes/early-design-retro.md)를 참고함. 전환일은 미확인임. 이전 Notion 배선을 현재 구성으로 간주하지 않음.
 - AI 작업공간 two-wheel-balancing-robot-ai에서 ROS 2 Humble과 balance_robot을 사용함. ROS_DOMAIN_ID=42, ROS_LOCALHOST_ONLY=1임. ros2 pkg prefix balance_robot으로 이전 경로 혼입을 확인함.
 - balance.launch.py는 기존 4노드, balance_fast.launch.py는 단일 제어 노드와 기록 프로세스임. 동시에 실행하지 않음. 초기 비교 문서의 게인과 현재 코드 기본값이 다름.
 - 정지 영점 확인 후에도 가속도 크기가 약 8.99 m/s²임. 엔코더가 없어 명령 로그로 실제 이동량을 판정할 수 없음. 지지 여부가 불명확한 구간은 자립 성과에서 제외함.

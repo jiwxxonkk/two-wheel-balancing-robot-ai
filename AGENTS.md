@@ -21,7 +21,7 @@
 
 ## 2. 하드웨어 구성
 
-- Computing Board: Raspberry Pi
+- Computing Board: Raspberry Pi 4 Model B (개발 이력 기준)
 - IMU: MPU6050
 - Motor Driver: MDD3A
 - DC Motor: JGB37-520, 12V, 200RPM × 2
@@ -30,6 +30,8 @@
 - Wheel: 직경 65mm
 
 초기에는 Raspberry Pi를 이용하여 개발하였으며, 중간에 Jetson Orin Nano로 변경하여 GPIO 및 PWM 구동을 시도하였다. 이후 Raspberry Pi를 이용하는 기존 설계 방식으로 복귀하였다.
+
+[설계 변경 이력](docs/design-history.md)에 초기 접속 문제, Jetson에서 확인한 양방향 구동 및 PWM 제약, Pi 복귀 이유를 정리했다.
 
 Notion에는 이전 Jetson Orin Nano 설계 및 배선 정보도 포함되어 있으므로 이를 현재 Raspberry Pi 배선 정보와 혼동하지 않도록 주의해줘.
 
@@ -41,7 +43,9 @@ Workspace: two-wheel-balancing-robot-ai
 
 Package: balance_robot
 
-주요 노드:
+`balance_fast.launch.py`는 `balance_fast_node.py`에서 고정 PD로 제어하고 별도 프로세스로 기록한다. 과거 가변 게인 실험과 구분한다.
+
+기존 `balance.launch.py`의 주요 노드:
 
 - imu_node.py: MPU6050 센서 데이터 수집 및 Publish
 - balance_node.py: 센서 오차 보정 및 Complementary Filter를 이용한 자세 추정
@@ -97,7 +101,7 @@ Package: balance_robot
 
 이후 200Hz로 제어 주기를 높였으나, 실제 로봇의 균형 유지 성능에서 뚜렷한 체감 개선은 확인하지 못하였다.
 
-200Hz 변경 이후의 실제 주파수 측정 결과와 최종 파라미터는 최신 코드 및 실험 기록을 통해 추가 확인해야 한다.
+200 Hz는 목표 주파수다. [12월 15일 기록](logs/experiments/2026-12-15-control.md)에서 16시 32분 단일 노드의 상태 주파수는 186.17 Hz였다. 현재 설정은 [인수인계](handoff.md)를 참고한다.
 
 ## 6. 현재 해결되지 않은 문제
 
