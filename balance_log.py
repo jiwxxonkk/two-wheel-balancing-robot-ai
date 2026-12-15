@@ -47,6 +47,7 @@ class Log:
         self.first_timings = {}
         self.io_times = []
         self.commands = []
+        self.fast_samples = []
         for key, fields in FIELDS.items():
             file = (directory / (key + '.csv')).open('w', newline='')
             self.files[key] = file
@@ -62,6 +63,8 @@ class Log:
         self.writers[key].writerow([f'{t:.6f}', *values])
         self.count[key] += 1
         self.latest[key] = (t, *values)
+        if key == 'fast_timing':
+            self.fast_samples.append(values)
         if key == 'timing':
             # A timer can reuse one command. Count only its first observed cycle.
             if values[2] >= 0 and math.isfinite(values[3]):
@@ -128,6 +131,13 @@ class Log:
             for level, (t, cmd, angle, rate, age) in self.crossings.items():
                 detail = f'{angle:.2f}°, {rate:.2f}°/s, 상태 수신 후 {age}ms' if age != '' else '각도 미확인'
                 lines.append(f'{level}% 이상  {t:.4f}s  {cmd:+.2f}%  {detail}')
+        if self.fast_samples:
+            for label, column in zip(('주기', 'IMU 읽기', 'PD 및 필터', '출력 처리', '읽기 시작~출력 완료'),
+                                     zip(*self.fast_samples)):
+                samples = sorted(column)
+                lines.append(f'{label} ms  p50={samples[len(samples)//2]:.3f} '
+                             f'p95={samples[math.ceil(len(samples)*.95)-1]:.3f} '
+                             f'max={samples[-1]:.3f} n={len(samples)}')
         if self.count['timing']:
             lines.append(f"수신 시 거부한 명령 누계 {int(self.latest['timing'][8])}")
             lines.append('명령별 첫 관측 주기 기준 (방향 전환 대기 중 0 출력 포함). PWM I/O는 전체 주기 기준.')
@@ -176,12 +186,18 @@ def main():
     parser.add_argument('--pwm-boost', type=float, default=0.0)
     parser.add_argument('--dry-run', default='unknown')
     parser.add_argument('--output', type=Path, default=Path(__file__).resolve().parent / 'balance_logs_auto')
+    parser.add_argument('--fast', action='store_true')
     args = parser.parse_args()
+    if args.fast:
+        FIELDS['fast_timing'] = 'period_ms imu_ms compute_ms output_ms sensor_to_output_ms'
     os.environ.setdefault('ROS_DOMAIN_ID', '42')
     os.environ.setdefault('ROS_LOCALHOST_ONLY', '1')
     log = Log(args.output /
               datetime.now().strftime('%Y%m%d_%H%M%S_%f'))
     (log.path / 'run.txt').write_text(f'dry_run={args.dry_run}\npwm_boost={args.pwm_boost}\nROS_DOMAIN_ID={os.environ["ROS_DOMAIN_ID"]}\n')
+    if args.fast:
+        with (log.path / 'run.txt').open('a') as stream:
+            stream.write('controller=balance_fast_node\n')
     log.flush()
     try:
         rclpy.init(args=[])
@@ -206,6 +222,8 @@ def main():
                 if math.isfinite(speed):
                     log.record('wheel', [name, speed])
 
+    if args.fast:
+        subscribe(Float64MultiArray, '/balance/fast_timing', lambda m: log.record('fast_timing', m.data))
     subscribe(Vector3Stamped, '/balance/state', state)
     subscribe(Float64MultiArray, '/balance/pid_debug', lambda m: log.record('pid', m.data))
     subscribe(Float64MultiArray, '/balance/motor_debug', lambda m: log.record('motor', m.data))

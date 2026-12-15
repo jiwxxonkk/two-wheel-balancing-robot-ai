@@ -32,6 +32,7 @@ setup(
             'imu_node = balance_robot.imu_node:main',
             'calibration_node = balance_robot.calibration_node:main',
             'balance_node = balance_robot.balance_node:main',
+            'balance_fast_node = balance_robot.balance_fast_node:main',
             'pid_node = balance_robot.pid_node:main',
             'motor_node = balance_robot.motor_node:main',
         ],
